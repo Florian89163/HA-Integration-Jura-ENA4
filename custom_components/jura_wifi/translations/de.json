@@ -1,0 +1,28 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Jura WiFi Connect",
+        "description": "IP-Adresse der Maschine (im Router eine feste IP vergeben) und Modell, z. B. ENA 4 oder EF-Code.",
+        "data": {
+          "host": "IP-Adresse",
+          "machine": "Modell (Name oder EF-Code)",
+          "name": "Name",
+          "pin": "PIN (nur falls an der Maschine gesetzt)"
+        }
+      },
+      "pair": {
+        "title": "Koppeln",
+        "description": "Maschine einschalten. Auf „Absenden“ klicken und dann innerhalb von 60 Sekunden auf der Maschine die Verbindungsanfrage mit OK bestätigen."
+      }
+    },
+    "error": {
+      "unknown_machine": "Modell nicht eindeutig. Kandidaten: {candidates}",
+      "cannot_connect": "Keine Verbindung zur Maschine (IP, an, im WLAN?)",
+      "pair_failed": "Kopplung abgelehnt oder nicht bestätigt"
+    },
+    "abort": {
+      "already_configured": "Diese Maschine ist schon eingerichtet"
+    }
+  }
+}
