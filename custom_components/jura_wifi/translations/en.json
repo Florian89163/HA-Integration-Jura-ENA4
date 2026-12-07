@@ -3,10 +3,10 @@
     "step": {
       "user": {
         "title": "Jura WiFi Connect",
-        "description": "IP address of the machine (give it a fixed IP in your router) and model, e.g. ENA 4 or EF code.",
+        "description": "IP address of the machine (give it a fixed IP in your router) and model. The product buttons follow the model.",
         "data": {
           "host": "IP address",
-          "machine": "Model (name or EF code)",
+          "machine": "Model",
           "name": "Name",
           "pin": "PIN (only if set on the machine)"
         }
@@ -17,7 +17,6 @@
       }
     },
     "error": {
-      "unknown_machine": "Model not unique. Candidates: {candidates}",
       "cannot_connect": "Cannot reach the machine (IP, powered on, on WiFi?)",
       "pair_failed": "Pairing rejected or not confirmed"
     },
@@ -28,6 +27,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Machine",
+        "description": "Machine model. Changing it resets the product selection.",
+        "data": {
+          "machine": "Model"
+        }
+      },
+      "products": {
         "title": "Products",
         "data": {
           "products": "Products with a button"

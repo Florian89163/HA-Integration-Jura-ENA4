@@ -64,10 +64,19 @@ class JuraHub(DataUpdateCoordinator):
         return await self.run(lambda c: c.read_status())
 
 
+def machine_type(entry: ConfigEntry) -> str:
+    """EF-Code der Maschine; die Optionen überstimmen die Einrichtung."""
+    return entry.options.get("machine_type", entry.data["machine_type"])
+
+
+def default_products(profile, code: str) -> list[str]:
+    # shortcut: ENA 4 (EF1013) hat laut Nutzerbericht kein Heißwasser, das Profil kennt es trotzdem
+    skip = "hotwater" if code == "EF1013" else None
+    return [p.name for p in profile.products if p.active and not (skip and p.name.startswith(skip))]
+
+
 def selected_products(hub) -> list[str]:
-    # Heißwasser ist im Profil, aber nicht an jeder Maschine vorhanden: nicht vorausgewählt
-    default = [p.name for p in hub.profile.products if p.active and not p.name.startswith("hotwater")]
-    return hub.entry.options.get("products", default)
+    return hub.entry.options.get("products") or default_products(hub.profile, machine_type(hub.entry))
 
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -76,7 +85,7 @@ async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Profil-XML liegt auf der Platte: nicht im Event-Loop lesen
-    profile = await hass.async_add_executor_job(load_profile, entry.data["machine_type"])
+    profile = await hass.async_add_executor_job(load_profile, machine_type(entry))
     hub = JuraHub(hass, entry, profile)
     await hub.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub

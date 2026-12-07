@@ -23,7 +23,7 @@ class JuraBrewButton(ButtonEntity):
     def __init__(self, hub, product) -> None:
         self._hub = hub
         self._product = product
-        self._attr_name = product.raw_name
+        self._attr_name = product.raw_name.strip()
         self._attr_unique_id = f"{hub.entry.entry_id}_{product.code:02x}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, hub.entry.entry_id)},
