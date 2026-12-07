@@ -1,68 +1,76 @@
-"""Einrichtung: IP + Modell eingeben, dann auf der Maschine "OK" drücken (Kopplung)."""
+"""Einrichtung: IP + Modell wählen, dann auf der Maschine "OK" drücken (Kopplung)."""
 
 from __future__ import annotations
 
+import re
+
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow
+from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PIN
-from jura_connect import (
-    HandshakeError,
-    JuraClient,
-    load_profile,
-    search_by_friendly_name,
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
 )
+from jura_connect import HandshakeError, JuraClient, known_machine_names, load_profile
 
-from . import DOMAIN
+from . import DOMAIN, default_products, machine_type, selected_products
+
+# Modellreihen, für die es WiFi Connect gibt (Händlerangabe, nicht von Jura bestätigt)
+_WIFI = re.compile(r"^(ENA 4|ENA 8|E4|E6|E8|S8|J8(?: twin)?|Z10|GIGA 10)\b", re.I)
 
 
-def _resolve_type(text: str) -> tuple[str | None, str]:
-    """EF-Code ("EF1091") oder Modellname ("ENA 4") -> (EF-Code, Kandidaten)."""
-    text = text.strip()
-    try:
-        load_profile(text.upper())
-        return text.upper(), ""
-    except KeyError:
-        pass
-    found = {(e.friendly_name, e.ef_code) for e in search_by_friendly_name(text)}
-    codes = {code for _, code in found}
-    if len(codes) == 1:
-        return codes.pop(), ""
-    return None, ", ".join(f"{n}={c}" for n, c in sorted(found)[:12]) or "-"
+def _machine_options() -> list[SelectOptionDict]:
+    """Ein Eintrag pro EF-Code, beschriftet mit den Modellreihen, die ihn nutzen."""
+    families: dict[str, set[str]] = {}
+    for name, code in known_machine_names():
+        if (m := _WIFI.match(name)) and "coffeeonly" not in code:
+            families.setdefault(code, set()).add(m.group(1))
+    options = [
+        SelectOptionDict(value=code, label=f"{', '.join(sorted(f))} ({code})")
+        for code, f in families.items()
+    ]
+    return sorted(options, key=lambda o: o["label"])
+
+
+def _machine_selector(options) -> SelectSelector:
+    return SelectSelector(SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN))
 
 
 class JuraFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return JuraOptions()
+
     async def async_step_user(self, user_input=None):
-        errors, placeholders = {}, {"candidates": ""}
         if user_input:
-            code, cands = _resolve_type(user_input["machine"])
-            if code is None:
-                errors["machine"] = "unknown_machine"
-                placeholders["candidates"] = cands
-            else:
-                self._data = {
-                    CONF_HOST: user_input[CONF_HOST],
-                    CONF_PIN: user_input.get(CONF_PIN, ""),
-                    "machine_type": code,
-                    "conn_id": JuraClient.random_conn_id(),
-                }
-                self._title = user_input.get(CONF_NAME) or "Jura"
-                await self.async_set_unique_id(user_input[CONF_HOST])
-                self._abort_if_unique_id_configured()
-                return await self.async_step_pair()
+            self._data = {
+                CONF_HOST: user_input[CONF_HOST],
+                CONF_PIN: user_input.get(CONF_PIN, ""),
+                "machine_type": user_input["machine"],
+                "conn_id": JuraClient.random_conn_id(),
+            }
+            self._title = user_input.get(CONF_NAME) or "Jura"
+            await self.async_set_unique_id(user_input[CONF_HOST])
+            self._abort_if_unique_id_configured()
+            return await self.async_step_pair()
+        options = await self.hass.async_add_executor_job(_machine_options)
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST): str,
-                    vol.Required("machine", default="ENA 4"): str,
+                    vol.Required("machine"): _machine_selector(options),
                     vol.Optional(CONF_NAME, default="Jura"): str,
                     vol.Optional(CONF_PIN): str,
                 }
             ),
-            errors=errors,
-            description_placeholders=placeholders,
         )
 
     async def async_step_pair(self, user_input=None):
@@ -91,3 +99,39 @@ class JuraFlow(ConfigFlow, domain=DOMAIN):
                     )
                 errors["base"] = "pair_failed"
         return self.async_show_form(step_id="pair", errors=errors)
+
+
+class JuraOptions(OptionsFlow):
+    """Maschine wählen, danach die Produkte, für die ein Button angelegt wird."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            self._machine = user_input["machine"]
+            return await self.async_step_products()
+        options = await self.hass.async_add_executor_job(_machine_options)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "machine", default=machine_type(self.config_entry)
+                    ): _machine_selector(options)
+                }
+            ),
+        )
+
+    async def async_step_products(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(data={"machine_type": self._machine, **user_input})
+        profile = await self.hass.async_add_executor_job(load_profile, self._machine)
+        names = {p.name: p.raw_name.strip() for p in profile.products if p.active}
+        if self._machine == machine_type(self.config_entry):
+            default = selected_products(self.hass.data[DOMAIN][self.config_entry.entry_id])
+        else:  # andere Maschine: alte Auswahl passt nicht mehr
+            default = default_products(profile, self._machine)
+        return self.async_show_form(
+            step_id="products",
+            data_schema=vol.Schema(
+                {vol.Required("products", default=default): cv.multi_select(names)}
+            ),
+        )

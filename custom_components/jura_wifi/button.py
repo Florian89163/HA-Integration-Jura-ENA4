@@ -5,13 +5,15 @@ from __future__ import annotations
 from homeassistant.components.button import ButtonEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from . import DOMAIN
+from . import DOMAIN, selected_products
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        JuraBrewButton(hub, p) for p in hub.profile.products if p.active
+        JuraBrewButton(hub, p)
+        for p in hub.profile.products
+        if p.active and p.name in selected_products(hub)
     )
 
 
@@ -21,7 +23,7 @@ class JuraBrewButton(ButtonEntity):
     def __init__(self, hub, product) -> None:
         self._hub = hub
         self._product = product
-        self._attr_name = product.raw_name
+        self._attr_name = product.raw_name.strip()
         self._attr_unique_id = f"{hub.entry.entry_id}_{product.code:02x}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, hub.entry.entry_id)},
