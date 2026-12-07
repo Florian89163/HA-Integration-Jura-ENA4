@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow
+from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PIN
 from jura_connect import (
     HandshakeError,
@@ -12,7 +12,10 @@ from jura_connect import (
     search_by_friendly_name,
 )
 
-from . import DOMAIN
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
+
+from . import DOMAIN, selected_products
 
 
 def _resolve_type(text: str) -> tuple[str | None, str]:
@@ -32,6 +35,11 @@ def _resolve_type(text: str) -> tuple[str | None, str]:
 
 class JuraFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return JuraOptions()
 
     async def async_step_user(self, user_input=None):
         errors, placeholders = {}, {"candidates": ""}
@@ -93,3 +101,19 @@ class JuraFlow(ConfigFlow, domain=DOMAIN):
                     )
                 errors["base"] = "pair_failed"
         return self.async_show_form(step_id="pair", errors=errors)
+
+
+class JuraOptions(OptionsFlow):
+    """Auswahl der Produkte, für die ein Button angelegt wird."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        hub = self.hass.data[DOMAIN][self.config_entry.entry_id]
+        names = {p.name: p.raw_name for p in hub.profile.products if p.active}
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {vol.Required("products", default=selected_products(hub)): cv.multi_select(names)}
+            ),
+        )

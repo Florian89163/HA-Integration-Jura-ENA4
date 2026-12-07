@@ -5,15 +5,15 @@ from __future__ import annotations
 from homeassistant.components.button import ButtonEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from . import DOMAIN
+from . import DOMAIN, selected_products
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        JuraBrewButton(hub, p) # Die ENA 4 hat kein Heißwasser, das Profil kennt es trotzdem
+        JuraBrewButton(hub, p)
         for p in hub.profile.products
-        if p.active and not p.name.startswith("hotwater")
+        if p.active and p.name in selected_products(hub)
     )
 
 

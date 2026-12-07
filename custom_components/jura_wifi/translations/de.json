@@ -24,5 +24,15 @@
     "abort": {
       "already_configured": "Diese Maschine ist schon eingerichtet"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Produkte",
+        "data": {
+          "products": "Produkte mit Button"
+        }
+      }
+    }
   }
 }
