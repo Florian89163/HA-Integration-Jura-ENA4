@@ -36,7 +36,9 @@ class JuraFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors, placeholders = {}, {"candidates": ""}
         if user_input:
-            code, cands = _resolve_type(user_input["machine"])
+            code, cands = await self.hass.async_add_executor_job(
+                _resolve_type, user_input["machine"]
+            )
             if code is None:
                 errors["machine"] = "unknown_machine"
                 placeholders["candidates"] = cands

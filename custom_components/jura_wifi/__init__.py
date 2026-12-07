@@ -20,7 +20,7 @@ PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 class JuraHub(DataUpdateCoordinator):
     """Pollt den Status und führt Befehle aus. Immer nur eine Verbindung gleichzeitig."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, profile) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -30,7 +30,7 @@ class JuraHub(DataUpdateCoordinator):
             update_interval=timedelta(seconds=60),
         )
         self.entry = entry
-        self.profile = load_profile(entry.data["machine_type"])
+        self.profile = profile
         self._lock = asyncio.Lock()
 
     def _run(self, fn):
@@ -65,7 +65,9 @@ class JuraHub(DataUpdateCoordinator):
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    hub = JuraHub(hass, entry)
+    # Profil-XML liegt auf der Platte: nicht im Event-Loop lesen
+    profile = await hass.async_add_executor_job(load_profile, entry.data["machine_type"])
+    hub = JuraHub(hass, entry, profile)
     await hub.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

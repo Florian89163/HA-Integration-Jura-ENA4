@@ -11,7 +11,9 @@ from . import DOMAIN
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        JuraBrewButton(hub, p) for p in hub.profile.products if p.active
+        JuraBrewButton(hub, p) # Die ENA 4 hat kein Heißwasser, das Profil kennt es trotzdem
+        for p in hub.profile.products
+        if p.active and not p.name.startswith("hotwater")
     )
 
 
