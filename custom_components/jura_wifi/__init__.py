@@ -14,7 +14,7 @@ from jura_connect import JuraClient, load_profile
 
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "jura_wifi"
-PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 
 class JuraHub(DataUpdateCoordinator):
@@ -64,6 +64,44 @@ class JuraHub(DataUpdateCoordinator):
         return await self.run(lambda c: c.read_status())
 
 
+def _read_details(c) -> dict:
+    """Seltene Lesewerte in einer Verbindung. Ein nicht unterstützter Wert ergibt None."""
+
+    def safe(read):
+        try:
+            return read()
+        except Exception as err:  # Maschine kennt die Bank/den Wert nicht
+            _LOGGER.debug("Lesewert nicht verfügbar: %s", err)
+            return None
+
+    p = c.profile
+    banks = [b for b in (*p.counter_banks, *p.daily_counter_banks) if b != "@TR:32"]
+    return {
+        "counters": safe(c.read_maintenance_counter),
+        "percent": safe(c.read_maintenance_percent),
+        "products": safe(c.read_product_counters),
+        "banks": {b: safe(lambda b=b: c.read_counter_bank(b)) for b in banks},
+        "settings": safe(c.read_all_settings),
+    }
+
+
+class JuraDetails(DataUpdateCoordinator):
+    """Zähler, Wartung, Einstellungen: ändern sich selten, daher nur alle 15 Minuten."""
+
+    def __init__(self, hass: HomeAssistant, hub: JuraHub) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_details",
+            config_entry=hub.entry,
+            update_interval=timedelta(minutes=15),
+        )
+        self.hub = hub
+
+    async def _async_update_data(self):
+        return await self.hub.run(_read_details)
+
+
 def machine_type(entry: ConfigEntry) -> str:
     """EF-Code der Maschine; die Optionen überstimmen die Einrichtung."""
     return entry.options.get("machine_type", entry.data["machine_type"])
@@ -88,7 +126,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     profile = await hass.async_add_executor_job(load_profile, machine_type(entry))
     hub = JuraHub(hass, entry, profile)
     await hub.async_config_entry_first_refresh()
+    hub.details = JuraDetails(hass, hub)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
+    # Im Hintergrund: die Seitenabfragen der Zähler dauern und sollen das Einrichten nicht bremsen
+    entry.async_create_background_task(hass, hub.details.async_refresh(), "jura_details")
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
