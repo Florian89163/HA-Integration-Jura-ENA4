@@ -17,4 +17,4 @@ Home-Assistant-Integration für Jura-Maschinen mit **WiFi Connect**-Modul (getes
 
 ## Status
 
-Experimentell, ungetestet an echter Hardware. Fehler bitte als Issue mit HA-Log melden.
+Getestet mit Jura ENA4. Fehler bitte als Issue mit HA-Log melden.
