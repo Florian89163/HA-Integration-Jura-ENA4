@@ -1,0 +1,10 @@
+{
+  "domain": "jura_wifi",
+  "name": "Jura WiFi Connect",
+  "version": "0.1.0",
+  "config_flow": true,
+  "documentation": "https://pypi.org/project/jura-connect/",
+  "iot_class": "local_polling",
+  "requirements": ["jura-connect==0.14.0"],
+  "codeowners": []
+}
