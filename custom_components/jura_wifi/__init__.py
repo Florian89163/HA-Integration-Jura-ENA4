@@ -64,6 +64,16 @@ class JuraHub(DataUpdateCoordinator):
         return await self.run(lambda c: c.read_status())
 
 
+def selected_products(hub) -> list[str]:
+    # Heißwasser ist im Profil, aber nicht an jeder Maschine vorhanden: nicht vorausgewählt
+    default = [p.name for p in hub.profile.products if p.active and not p.name.startswith("hotwater")]
+    return hub.entry.options.get("products", default)
+
+
+async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Profil-XML liegt auf der Platte: nicht im Event-Loop lesen
     profile = await hass.async_add_executor_job(load_profile, entry.data["machine_type"])
@@ -71,6 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hub.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
 
